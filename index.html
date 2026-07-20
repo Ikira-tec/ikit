@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detector TCC</title>
+</head>
+<body style="background: black; color: white; text-align: center;">
+
+    <h3>Detector Ativo</h3>
+    <video id="webcam" autoplay playsinline style="width: 100%; max-width: 400px; border-radius: 10px;"></video>
+    <p id="status">Iniciando câmera...</p>
+
+    <script>
+        const video = document.getElementById('webcam');
+        const statusText = document.getElementById('status');
+        
+        // Suas credenciais do Roboflow
+        const API_KEY = 'rhsXyK96s0wiag56cB7X';
+        const WORKFLOW_URL = 'https://serverless.roboflow.com/ikit-kn3kg/workflows/valorant-vvalorant-gygiq-0vahi-1-rfdetr-nano-t1-logic';
+
+        // 1. Ligar a câmera frontal/traseira do iPhone
+        async function setupCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: "environment" } // "environment" usa a câmera traseira
+                });
+                video.srcObject = stream;
+                statusText.innerText = "Câmera ativa. Detectando...";
+            } catch (err) {
+                statusText.innerText = "Erro ao acessar a câmera: " + err;
+            }
+        }
+
+        // 2. Enviar a foto para o Roboflow continuamente
+        async function detectar() {
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                const canvas = document.createElement('canvas');
+                canvas.width = video.videoWidth / 2;   // Reduz pela metade para ir mais rápido
+                canvas.height = video.videoHeight / 2;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                
+                // Converte a imagem para Base64 (formato que a API aceita)
+                const base64Image = canvas.toDataURL('image/jpeg', 0.5).split(',')[1];
+
+                try {
+                    const response = await fetch(WORKFLOW_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            api_key: API_KEY,
+                            inputs: {
+                                "image": {"type": "base64", "value": base64Image}
+                            }
+                        })
+                    });
+
+                    const result = await response.json();
+                    
+                    // Verifica se a IA encontrou algum objeto (inimigo)
+                    // Nota: A estrutura de retorno de Workflows costuma vir dentro de outputs ou predictions
+                    console.log(result);
+                    
+                    // Toca o som de alerta caso detecte algo
+                    // (ajuste a validação dependendo de como o workflow retorna os dados)
+                    new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play();
+
+                } catch (error) {
+                    console.error("Erro na requisição:", error);
+                }
+            }
+
+            // Repete o ciclo a cada 400 milissegundos
+            setTimeout(detectar, 400);
+        }
+
+        // Inicializa tudo quando a página abrir
+        setupCamera().then(() => {
+            setTimeout(detectar, 1000);
+        });
+    </script>
+</body>
+</html>
